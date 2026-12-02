@@ -30,19 +30,38 @@ void DPPressToolbarControl(NSView *control) {
     if (![control accessibilityPerformPress] && [control isKindOfClass:NSControl.class]) [(NSControl *)control performClick:nil];
 }
 
-static NSMenuItem *DPItemWithKey(NSMenu *menu, NSString *key) {
+static NSMenuItem *DPItemWhere(NSMenu *menu, BOOL (^matches)(NSMenuItem *item)) {
     for (NSMenuItem *item in menu.itemArray) {
-        BOOL matches = [item.keyEquivalent isEqualToString:key] && item.keyEquivalentModifierMask == NSEventModifierFlagCommand;
-        NSMenuItem *found = matches ? item : DPItemWithKey(item.submenu, key);
+        NSMenuItem *found = matches(item) ? item : DPItemWhere(item.submenu, matches);
         if (found) return found;
     }
     return nil;
 }
 
-// ⌘L, which opens Dia's command bar with the page's address in it; DPInstallSidebarCommandBar moves it over the pill.
-void DPEditAddress(NSWindow *window) {
+static void DPPerformItemWhere(NSWindow *window, BOOL (^matches)(NSMenuItem *item)) {
     [window makeKeyAndOrderFront:nil];
-    NSMenuItem *item = DPItemWithKey(NSApp.mainMenu, @"l");
+    NSMenuItem *item = DPItemWhere(NSApp.mainMenu, matches);
     if (item) [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
     else NSBeep();
+}
+
+// ⌘L, which opens Dia's command bar with the page's address in it; DPInstallSidebarCommandBar moves it over the pill.
+void DPEditAddress(NSWindow *window) {
+    DPPerformItemWhere(window, ^BOOL(NSMenuItem *item) {
+        return [item.keyEquivalent isEqualToString:@"l"] && item.keyEquivalentModifierMask == NSEventModifierFlagCommand;
+    });
+}
+
+static BOOL DPIsCopyURL(NSMenuItem *item) { return item.action == NSSelectorFromString(@"copyCurrentURL:"); }
+
+// Dia's Copy URL, which copies the page's whole address; the pill shows only part of it.
+void DPCopyAddress(NSWindow *window) { DPPerformItemWhere(window, ^BOOL(NSMenuItem *item) { return DPIsCopyURL(item); }); }
+
+// Whether Dia's Copy URL is enabled, asked the way AppKit asks before showing the menu. Dia turns it off on a new tab.
+BOOL DPCanCopyAddress(void) {
+    NSMenuItem *item = DPItemWhere(NSApp.mainMenu, ^BOOL(NSMenuItem *candidate) { return DPIsCopyURL(candidate); });
+    if (!item || !item.menu.autoenablesItems) return item.enabled;
+    id target = [NSApp targetForAction:item.action to:item.target from:item];
+    if (!target) return NO;
+    return ![target respondsToSelector:@selector(validateMenuItem:)] || [target validateMenuItem:item];
 }

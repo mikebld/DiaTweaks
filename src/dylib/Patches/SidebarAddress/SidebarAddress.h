@@ -12,6 +12,8 @@ NSView *DPToolbarControl(NSView *toolbar, NSString *label);
 BOOL DPToolbarControlEnabled(NSView *control);
 void DPPressToolbarControl(NSView *control);
 void DPEditAddress(NSWindow *window);
+void DPCopyAddress(NSWindow *window);
+BOOL DPCanCopyAddress(void);
 
 void DPInstallSidebarCommandBar(void);
 NSView *DPAnchoredPopover(NSView *view);  // The ⌘L popover a view is in, while it opens over the pill.
