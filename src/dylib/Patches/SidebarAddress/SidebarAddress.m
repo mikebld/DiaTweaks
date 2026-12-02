@@ -44,6 +44,12 @@ static void DPPlacePill(NSView *root) {
 }
 
 // Right of the profile button, where the header is empty. A sidebar too narrow for both goes without the buttons.
+// The profile button's wrapper fills the row, so measure what it holds.
+static NSRect DPShownFrame(NSView *header, NSView *item) {
+    NSView *shown = item.subviews.count == 1 ? item.subviews.firstObject : item;
+    return [header convertRect:shown.bounds fromView:shown];
+}
+
 static void DPPlaceNavigation(NSView *header) {
     CGFloat progress = DPSidebarAddressProgress();
     NSView *navigation = DPOurs(header, DPIsSidebarNavigation), *row = DPSubview(header, "NSStackView");
@@ -52,9 +58,7 @@ static void DPPlaceNavigation(NSView *header) {
     CGFloat left = NSMinX(row.frame), right = NSMaxX(row.frame);
     for (NSView *item in row.subviews) {
         if (item.hidden) continue;
-        // The profile button's wrapper fills the row, so measure what it holds.
-        NSView *shown = item.subviews.count == 1 ? item.subviews.firstObject : item;
-        NSRect frame = [header convertRect:shown.bounds fromView:shown];
+        NSRect frame = DPShownFrame(header, item);
         if (NSMidX(frame) > NSMidX(row.frame) && NSWidth(frame) < NSWidth(row.frame) / 2) right = MIN(right, NSMinX(frame) - DPNavigationSpace);
         else left = MAX(left, NSMaxX(frame) + DPNavigationSpace);
     }
@@ -76,6 +80,12 @@ static void DPSidebarAddressHeader_layout(NSView *self, SEL _cmd) {
     DPPlaceNavigation(self);
 }
 
+// Dia shows and hides its Downloads and Recent Tabs buttons by laying out only the header's row, not the header.
+static void DPSidebarAddressRow_layout(NSView *self, SEL _cmd) {
+    DPCallOriginal(DPSidebarAddressRow_layout, self);
+    if (DPIsKind(self.superview, DPDiaSidebarHeader)) DPPlaceNavigation(self.superview);
+}
+
 static void DPRelayoutSidebarAddress(void) {
     for (NSView *root in DPSidebarRoots) DPSubview(root, DPDiaSidebarHeader).needsLayout = YES;
     DPRelayoutViews(DPSidebarRoots);
@@ -86,6 +96,7 @@ static void DPInstallSidebarAddress(void) {
     DPSidebarRoots = [NSHashTable weakObjectsHashTable];
     DPHook(DPDiaSidebarController, @selector(viewDidLayout), (IMP)DPSidebarAddress_viewDidLayout);
     DPHook(DPDiaSidebarHeader, @selector(layout), (IMP)DPSidebarAddressHeader_layout);
+    DPHook("NSStackView", @selector(layout), (IMP)DPSidebarAddressRow_layout);
     DPInstallSidebarCommandBar();
     NSTimer *timer = [NSTimer timerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *t) {
         if (DPSidebarAddressProgress() == 0) return;
@@ -111,6 +122,10 @@ static NSString *DPVerifySidebarAddress(DPPatch *patch) {
         for (NSView *sub in root.subviews)
             if (sub != header && sub != pill && !sub.hidden && NSWidth(sub.frame) == NSWidth(root.bounds) && fabs(NSMinY(sub.frame) - edge) < 0.5) below = sub;
         if (!below) return on ? @"tabs didn't move down to make room for the address" : @"tabs aren't back under the sidebar's header";
+        NSView *navigation = DPOurs(header, DPIsSidebarNavigation), *row = DPSubview(header, "NSStackView");
+        if (!on || !navigation || navigation.hidden) continue;
+        for (NSView *item in row.subviews)
+            if (!item.hidden && NSIntersectsRect(navigation.frame, DPShownFrame(header, item))) return @"back, forward and reload cover a button in the sidebar's header";
     }
     return nil;
 }
